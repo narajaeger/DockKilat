@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DockKilat AI: Pipeline In Silico</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script> 
+    <script src="https://3dmol.org/build/3Dmol-min.js"></script> 
+    <style>
+        /* CSS Kustom untuk loading */
+        .loading {
+            display: none;
+            position: relative;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans p-4">
+
+    <div class="container mx-auto p-6 bg-white shadow-2xl rounded-xl border border-indigo-200">
+        <h1 class="text-3xl font-bold text-indigo-700 mb-6 flex items-center">
+            DockKilat AI Pipeline 
+        </h1>
+        <p class="text-gray-600 mb-8">
+            Platform otomatisasi untuk analisis Drug-Likeness, ADMET dasar, dan Molecular Docking (OpenBabel & Vina).
+        </p>
+
+        <form method="POST" onsubmit="showLoading(event)" class="space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-indigo-50 p-4 rounded-lg shadow-inner">
+                    <h2 class="text-xl font-semibold text-indigo-800 mb-4">Input Senyawa & Target</h2>
+                    
+                    <label for="smiles_input" class="block text-sm font-medium text-gray-700">SMILES Ligan:</label>
+                    <input type="text" id="smiles_input" name="smiles_input" required
+                           value="{{ form_data.smiles_input if form_data else 'CC(=O)Oc1ccccc1C(=O)O' }}"
+                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border"
+                           onblur="cleanInput('smiles_input')">
+                    <p class="text-xs text-gray-500 mt-1">Contoh: SMILES (Misal: untuk Aspirin)</p> 
+
+                    <label for="pdb_id_input" class="block text-sm font-medium text-gray-700 mt-4">PDB ID Target:</label>
+                    <input type="text" id="pdb_id_input" name="pdb_id_input" required maxlength="4"
+                           value="{{ form_data.pdb_id_input if form_data else '5K4P' }}"
+                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border"
+                           onblur="cleanInput('pdb_id_input')"> 
+                    <p class="text-xs text-gray-500 mt-1">Contoh: PDB ID 4 Karakter (Misal: 5K4P)</p>
+                </div>
+
+                <div class="bg-indigo-50 p-4 rounded-lg shadow-inner">
+                    <h2 class="text-xl font-semibold text-indigo-800 mb-4">Koordinat Docking Box (Angstrom)</h2>
+                    <p class="text-xs text-gray-600 mb-4">Pusat situs aktif (Wajib diisi angka desimal).</p>
+                    
+                    <label class="block text-sm font-medium text-gray-700">Center X:</label>
+                    <input type="number" step="any" name="center_x" required
+                           value="{{ form_data.center_x if form_data else 45.0 }}"
+                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border">
+                    
+                    <label class="block text-sm font-medium text-gray-700 mt-3">Center Y:</label>
+                    <input type="number" step="any" name="center_y" required
+                           value="{{ form_data.center_y if form_data else 25.0 }}"
+                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border">
+                           
+                    <label class="block text-sm font-medium text-gray-700 mt-3">Center Z:</label>
+                    <input type="number" step="any" name="center_z" required
+                           value="{{ form_data.center_z if form_data else 15.0 }}"
+                           class="mt-1 block w-full rounded-md border-gray-300 shadow-sm p-2 border">
+                </div>
+            </div>
+            
+            <div class="pt-4 flex justify-center">
+                <button type="submit" id="submitBtn" 
+                        class="px-8 py-3 bg-indigo-600 text-white font-bold rounded-lg shadow-md hover:bg-indigo-700 transition duration-150 transform hover:scale-105 disabled:bg-gray-400">
+                    Jalankan Simulasi Docking
+                </button>
+            </div>
+        </form>
+
+        <div id="loadingMessage" class="loading p-4 bg-yellow-100 border border-yellow-400 rounded-lg text-yellow-800 flex items-center justify-center flex-col">
+            <svg class="animate-spin -ml-1 mr-3 h-10 w-10 text-yellow-800" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <p class="mt-2 font-semibold">Sedang Memproses... Simulasi komputasi berat sedang berjalan (sekitar 30-120 detik).</p>
+        </div>
+
+        {% if results %}
+            <div class="mt-8 pt-6 border-t-4 border-indigo-200">
+                <h2 class="text-2xl font-bold text-indigo-700 mb-4">Hasil Analisis DockKilat</h2>
+                
+                {% if results.status == 'SUCCESS' %}
+                    <p class="text-lg font-semibold text-green-600 mb-4">Status: PIPELINE BERHASIL DILAKUKAN!</p>
+
+                    <div class="mt-6">
+                        <h3 class="text-xl font-bold text-indigo-700 mb-3">Visualisasi Docking (3D Interaktif) </h3>
+                        <div id="docking-viewer" style="height: 450px; width: 100%; position: relative;" class="shadow-2xl border border-gray-400 rounded-lg">
+                            </div>
+                    </div>
+                    
+                    <div class="bg-green-50 p-6 rounded-lg shadow-md mb-6 mt-6">
+                        <h3 class="text-xl font-bold text-green-800 mb-2">Skor Vina Terbaik: {{ results.skor }} kcal/mol</h3>
+                        <pre class="text-gray-800 whitespace-pre-wrap">{{ results.interpretasi }}</pre>
+                    </div>
+                    
+                    <h3 class="text-xl font-semibold text-indigo-700 mb-3">Data Komprehensif (Ro5 & ADMET)</h3>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200 border border-gray-200 rounded-lg">
+                            <tbody class="bg-white divide-y divide-gray-200">
+                                {% for key, value in results.drug_data.items() %}
+                                    <tr class="hover:bg-gray-50">
+                                        <td class="px-6 py-3 whitespace-nowrap text-sm font-medium text-gray-900">{{ key }}</td>
+                                        <td class="px-6 py-3 whitespace-nowrap text-sm text-gray-700">{{ value }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="mt-6 text-center">
+                        <p class="mb-2 text-gray-700">Untuk analisis mendalam, unduh file:</p>
+                        <a href="{{ url_for('download_file', filename='docking_out.pdbqt') }}" 
+                           class="inline-block px-6 py-2 bg-blue-600 text-white font-bold rounded-lg shadow-lg hover:bg-blue-700 transition duration-150">
+                            Unduh File PDBQT Mentah
+                        </a>
+                    </div>
+
+                {% else %}
+                    <p class="text-red-600 font-semibold">ERROR PENTING:</p>
+                    <pre class="bg-red-50 p-4 border border-red-300 rounded-lg text-red-800 whitespace-pre-wrap">{{ results.message }}</pre>
+                    <p class="mt-4 text-gray-600">Mohon cek ulang input dan log terminal Anda untuk detail *pipeline error*.</p>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+
+    <script>
+        // Fungsi untuk membersihkan spasi dan mengubah PDB ID menjadi huruf besar
+        function cleanInput(elementId) {
+            const input = document.getElementById(elementId);
+            if (input && input.value) {
+                let cleanedValue = input.value.trim();
+                if (elementId === 'pdb_id_input') {
+                    cleanedValue = cleanedValue.toUpperCase();
+                }
+                input.value = cleanedValue;
+            }
+        }
+
+        // Fungsi untuk menampilkan pesan loading saat form disubmit
+        function showLoading(event) {
+            const errorDiv = document.querySelector('.text-red-600');
+            if (errorDiv) {
+                return; 
+            }
+            document.getElementById('loadingMessage').style.display = 'flex';
+            document.getElementById('submitBtn').disabled = true; 
+        }
+        
+        // --- FUNGSI UTAMA MEMUAT VIEWER 3D ---
+        function load3DViewer(pdbqtFilePath) {
+            let viewer = $3Dmol.createViewer("docking-viewer", {
+                defaultcolors: $3Dmol.rasmol.defaultColors 
+            });
+            
+            viewer.setBackgroundColor(0xf0f0f0); 
+            
+            jQuery.ajax(pdbqtFilePath, {
+                success: function(data) {
+                    
+                    // Muat Receptor dan Ligan dari file PDBQT
+                    viewer.addModel(data, "pdbqt");
+                    
+                    // Style 1: Style Receptor (Molekul besar)
+                    viewer.setStyle({
+                        resn: ['UNL'], invert: true 
+                    }, {
+                        cartoon: { color: 'spectrum', arrows: true } 
+                    });
+                    
+                    // Style 2: Style Ligan (Docking Pose Terbaik)
+                    viewer.addModel(data, 'pdbqt');
+                    viewer.setStyle({
+                        resn: 'UNL' 
+                    }, {
+                        stick: {
+                            colorscheme: 'carbon',
+                            radius: 0.35,
+                            color: '#FF7F50' 
+                        },
+                        sphere: {
+                            scale: 0.2
+                        }
+                    });
+
+                    viewer.zoomTo();
+                    viewer.render();
+                },
+                error: function(xhr, status, error) {
+                    document.getElementById('docking-viewer').innerHTML = '<p class="text-red-500 p-4">Error memuat file 3D. Pastikan PDB ID valid.</p>';
+                }
+            });
+        }
+        
+        // --- MEMASTIKAN FUNGSI DIJALANKAN SETELAH DOM SIAP ---
+        document.addEventListener('DOMContentLoaded', (event) => {
+            document.getElementById('loadingMessage').style.display = 'none';
+            document.getElementById('submitBtn').disabled = false;
+            
+            // Panggil viewer HANYA JIKA ada hasil sukses
+            {% if results and results.status == 'SUCCESS' %}
+                load3DViewer('{{ url_for("download_file", filename="docking_out.pdbqt") }}');
+            {% endif %}
+        });
+    </script>
+</body>
+</html>
